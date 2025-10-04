@@ -1,0 +1,24 @@
+[package]
+name = "mdv"
+version = "0.1.0"
+edition = "2021"
+description = "Simple Markdown viewer: mdv <file.md> [-w]"
+license = "MIT"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+pulldown-cmark = "0.13"
+webbrowser = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
+axum = { version = "0.8", features = ["macros", "ws", "http1", "http2", "json"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures = "0.3"
+once_cell = "1.19"
+anyhow = "1.0"
+time = { version = "0.3", features = ["macros"] }
+mime_guess = "2.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
