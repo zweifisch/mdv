@@ -9,16 +9,24 @@ use anyhow::{Context, Result};
 use axum::{
     extract::{Path as AxPath, State},
     http::{header, HeaderValue, StatusCode},
-    response::{Html, IntoResponse, sse::{Event, Sse}},
+    response::{
+        sse::{Event, Sse},
+        Html, IntoResponse,
+    },
     routing::get,
     Router,
 };
 use clap::{ArgAction, Parser, ValueEnum};
 use futures::{Stream, StreamExt};
 //
+use pulldown_cmark::{html, Options, Parser as MdParser};
 use std::time::SystemTime;
-use pulldown_cmark::{Options, Parser as MdParser, html};
-use tokio::{select, sync::{broadcast, RwLock}, time::{sleep, interval}, net::TcpListener};
+use tokio::{
+    net::TcpListener,
+    select,
+    sync::{broadcast, RwLock},
+    time::{interval, sleep},
+};
 use tokio_stream::wrappers::BroadcastStream;
 
 #[derive(ValueEnum, Clone, Debug)]
@@ -32,6 +40,20 @@ enum Theme {
     SolarizedDark,
     Sepia,
     Github,
+    #[clap(name = "nord")]
+    Nord,
+    #[clap(name = "dracula")]
+    Dracula,
+    #[clap(name = "gruvbox-dark", alias = "gruvbox")]
+    GruvboxDark,
+    #[clap(name = "catppuccin")]
+    Catppuccin,
+    #[clap(name = "high-contrast", alias = "contrast")]
+    HighContrast,
+    #[clap(name = "paper")]
+    Paper,
+    #[clap(name = "slate")]
+    Slate,
 }
 
 #[derive(Parser, Debug)]
@@ -50,30 +72,216 @@ struct Cli {
 }
 
 const BASE_CSS: &str = r#"
-html { font-size: 16px; }
-body { margin: 2rem auto; padding: 0 1rem; max-width: 860px; line-height: 1.6; font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, Noto Sans, "Apple Color Emoji", "Segoe UI Emoji"; }
-h1,h2,h3 { line-height: 1.25; }
-pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
-pre { padding: 0.75rem; border-radius: 6px; overflow: auto; }
-code { padding: .2em .4em; border-radius: 4px; }
-a { text-decoration: none; }
-a:hover { text-decoration: underline; }
-blockquote { margin: 1rem 0; padding: .5rem 1rem; border-left: 4px solid; }
-table { border-collapse: collapse; }
-th, td { border: 1px solid; padding: .4rem .6rem; }
-img { max-width: 100%; height: auto; }
-hr { border: none; border-top: 1px solid; margin: 2rem 0; }
+* { box-sizing: border-box; }
+:root {
+  --bg: transparent;
+  --bg-soft: rgba(127,127,127,0.08);
+  --bg-strong: rgba(127,127,127,0.13);
+  --fg: inherit;
+  --muted: color-mix(in srgb, currentColor 68%, transparent);
+  --border: rgba(127,127,127,0.35);
+  --border-strong: rgba(127,127,127,0.5);
+  --accent: #0b57d0;
+  --accent-strong: #0842a0;
+  --code-bg: rgba(127,127,127,0.12);
+  --pre-bg: rgba(127,127,127,0.08);
+  --quote-bg: rgba(127,127,127,0.08);
+  --table-stripe: rgba(127,127,127,0.06);
+  --mark-bg: #fff3a3;
+  --shadow: 0 16px 50px rgba(0,0,0,0.08);
+}
+html { font-size: 16px; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--fg);
+  background:
+    radial-gradient(circle at top left, var(--bg-soft), transparent 34rem),
+    var(--bg);
+  line-height: 1.68;
+  font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, Noto Sans, "Apple Color Emoji", "Segoe UI Emoji";
+  font-kerning: normal;
+}
+.markdown-body {
+  width: min(100% - 2rem, 920px);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 4rem) 0;
+}
+.markdown-body > :first-child { margin-top: 0; }
+.markdown-body > :last-child { margin-bottom: 0; }
+p, ul, ol, dl, blockquote, pre, table, figure { margin: 1rem 0; }
+h1,h2,h3,h4,h5,h6 {
+  margin: 2rem 0 .75rem;
+  color: var(--heading, var(--fg));
+  line-height: 1.2;
+  letter-spacing: 0;
+  scroll-margin-top: 1.25rem;
+}
+h1 {
+  margin-top: 0;
+  padding-bottom: .7rem;
+  border-bottom: 1px solid var(--border);
+  font-size: clamp(2rem, 7vw, 3.25rem);
+  line-height: 1.05;
+}
+h2 {
+  padding-bottom: .35rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.65rem;
+}
+h3 { font-size: 1.28rem; }
+h4 { font-size: 1.08rem; }
+h5, h6 {
+  color: var(--muted);
+  font-size: .95rem;
+  text-transform: uppercase;
+}
+a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: .08em;
+  text-underline-offset: .18em;
+}
+a:hover { color: var(--accent-strong); }
+strong { color: var(--heading, var(--fg)); }
+small, figcaption { color: var(--muted); }
+pre, code, kbd, samp {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: .92em;
+}
+pre {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: auto;
+  background: var(--pre-bg);
+  box-shadow: var(--code-shadow, none);
+}
+pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  white-space: pre;
+}
+code {
+  padding: .18em .42em;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 5px;
+  background: var(--code-bg);
+}
+kbd {
+  padding: .15rem .35rem;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg-strong);
+}
+blockquote {
+  margin: 1.25rem 0;
+  padding: .8rem 1rem;
+  border-left: 4px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  color: var(--quote-fg, var(--fg));
+  background: var(--quote-bg);
+}
+blockquote > :first-child { margin-top: 0; }
+blockquote > :last-child { margin-bottom: 0; }
+table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+th, td {
+  border: 1px solid var(--border);
+  padding: .55rem .75rem;
+  vertical-align: top;
+}
+th {
+  color: var(--heading, var(--fg));
+  background: var(--bg-strong);
+  font-weight: 650;
+  text-align: left;
+}
+tr:nth-child(even) td { background: var(--table-stripe); }
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.25rem auto;
+  border-radius: 8px;
+  box-shadow: var(--image-shadow, none);
+}
+hr {
+  height: 1px;
+  margin: 2.5rem 0;
+  border: none;
+  background: linear-gradient(to right, transparent, var(--border-strong), transparent);
+}
+ul, ol { padding-left: 1.5rem; }
+li + li { margin-top: .25rem; }
+li > ul, li > ol { margin: .35rem 0; }
+input[type="checkbox"] { margin-right: .45rem; accent-color: var(--accent); }
+mark {
+  padding: .05em .2em;
+  border-radius: 3px;
+  color: #1f2328;
+  background: var(--mark-bg);
+}
+::selection { color: var(--selection-fg, var(--bg)); background: var(--selection-bg, var(--accent)); }
+@media (max-width: 680px) {
+  .markdown-body { width: min(100% - 1.25rem, 920px); padding: 1.25rem 0 2.5rem; }
+  h1 { font-size: 2rem; }
+  h2 { font-size: 1.35rem; }
+  pre { padding: .85rem; }
+  th, td { padding: .45rem .55rem; }
+}
 "#;
 
 fn theme_css(theme: &Theme) -> &'static str {
     match theme {
-        Theme::Minimal => r#":root { color-scheme: light dark; } body { color: inherit; background: transparent; } pre { background: rgba(127,127,127,0.08);} code { background: rgba(127,127,127,0.12);} a { color: #0b57d0;} blockquote { border-color: rgba(127,127,127,0.35); background: rgba(127,127,127,0.08);} th, td, hr { border-color: rgba(127,127,127,0.35);} "#,
-        Theme::Light => r#":root { color-scheme: light; } body { color: #1f2328; background: #ffffff; } pre { background: #f6f8fa;} code { background: #f2f4f8;} a { color: #0b57d0;} blockquote { border-color: #d0d7de; background: #f6f8fa;} th, td, hr { border-color: #d0d7de;} "#,
-        Theme::Dark => r#":root { color-scheme: dark; } body { color: #c9d1d9; background: #0d1117; } pre { background: #161b22;} code { background: #1f242c;} a { color: #58a6ff;} blockquote { border-color: #30363d; background: #161b22;} th, td, hr { border-color: #30363d;} "#,
-        Theme::Sepia => r#":root { color-scheme: light; } body { color: #5b4636; background: #f4ecd8; } pre { background: #efe6d6;} code { background: #efe6d6;} a { color: #b75e00;} blockquote { border-color: #d8c8ad; background: #efe6d6;} th, td, hr { border-color: #d8c8ad;} "#,
-        Theme::SolarizedLight => r#":root { color-scheme: light; } body { color: #657b83; background: #fdf6e3; } pre { background: #eee8d5;} code { background: #eee8d5;} a { color: #268bd2;} blockquote { border-color: #93a1a1; background: #eee8d5;} th, td, hr { border-color: #93a1a1;} "#,
-        Theme::SolarizedDark => r#":root { color-scheme: dark; } body { color: #93a1a1; background: #002b36; } pre { background: #073642;} code { background: #073642;} a { color: #268bd2;} blockquote { border-color: #0a5365; background: #073642;} th, td, hr { border-color: #0a5365;} "#,
-        Theme::Github => r#":root { color-scheme: light; } body { color: #24292e; background: #ffffff; } pre { background: #f6f8fa;} code { background: #f6f8fa;} a { color: #0969da;} blockquote { border-color: #d0d7de; background: #f6f8fa;} th, td, hr { border-color: #d0d7de;} "#,
+        Theme::Minimal => r#":root { color-scheme: light dark; }"#,
+        Theme::Light => {
+            r#":root { color-scheme: light; --bg: #ffffff; --fg: #20242a; --heading: #111827; --muted: #5f6b7a; --border: #d9dee7; --border-strong: #b7c0cf; --bg-soft: #f6f8fb; --bg-strong: #edf1f7; --pre-bg: #f6f8fb; --code-bg: #eef2f7; --quote-bg: #f6f8fb; --table-stripe: #fafbfc; --accent: #0b57d0; --accent-strong: #063f9e; --image-shadow: 0 16px 42px rgba(31,41,55,.12); }"#
+        }
+        Theme::Dark => {
+            r#":root { color-scheme: dark; --bg: #0d1117; --fg: #c9d1d9; --heading: #f0f6fc; --muted: #8b949e; --border: #30363d; --border-strong: #484f58; --bg-soft: #161b22; --bg-strong: #1f242c; --pre-bg: #161b22; --code-bg: #1f242c; --quote-bg: #161b22; --quote-fg: #b8c1cc; --table-stripe: rgba(110,118,129,.1); --accent: #58a6ff; --accent-strong: #79c0ff; --shadow: 0 18px 56px rgba(0,0,0,.32); --selection-fg: #0d1117; }"#
+        }
+        Theme::Sepia => {
+            r#":root { color-scheme: light; --bg: #f6efdf; --fg: #514131; --heading: #342719; --muted: #7f6a55; --border: #d8c6aa; --border-strong: #bfa787; --bg-soft: #fbf7ee; --bg-strong: #ecdfca; --pre-bg: #eee2cf; --code-bg: #eadcc5; --quote-bg: #f0e5d3; --table-stripe: rgba(145,111,73,.08); --accent: #a45518; --accent-strong: #733910; --mark-bg: #ffe08a; --image-shadow: 0 16px 44px rgba(87,64,41,.16); }"#
+        }
+        Theme::SolarizedLight => {
+            r#":root { color-scheme: light; --bg: #fdf6e3; --fg: #657b83; --heading: #586e75; --muted: #839496; --border: #d8cfb8; --border-strong: #b8ac92; --bg-soft: #eee8d5; --bg-strong: #e8dfc8; --pre-bg: #eee8d5; --code-bg: #eee8d5; --quote-bg: #f4edda; --table-stripe: rgba(147,161,161,.13); --accent: #268bd2; --accent-strong: #00629d; --selection-fg: #fdf6e3; }"#
+        }
+        Theme::SolarizedDark => {
+            r#":root { color-scheme: dark; --bg: #002b36; --fg: #93a1a1; --heading: #eee8d5; --muted: #839496; --border: #174652; --border-strong: #2a6673; --bg-soft: #073642; --bg-strong: #0b4250; --pre-bg: #073642; --code-bg: #073642; --quote-bg: #06323d; --table-stripe: rgba(131,148,150,.1); --accent: #2aa198; --accent-strong: #268bd2; --selection-fg: #002b36; }"#
+        }
+        Theme::Github => {
+            r#":root { color-scheme: light; --bg: #ffffff; --fg: #24292f; --heading: #1f2328; --muted: #57606a; --border: #d0d7de; --border-strong: #afb8c1; --bg-soft: #f6f8fa; --bg-strong: #eaeef2; --pre-bg: #f6f8fa; --code-bg: rgba(175,184,193,.2); --quote-bg: #f6f8fa; --table-stripe: #f6f8fa; --accent: #0969da; --accent-strong: #0550ae; }"#
+        }
+        Theme::Nord => {
+            r#":root { color-scheme: dark; --bg: #2e3440; --fg: #d8dee9; --heading: #eceff4; --muted: #a9b3c1; --border: #4c566a; --border-strong: #66738a; --bg-soft: #3b4252; --bg-strong: #434c5e; --pre-bg: #242933; --code-bg: #3b4252; --quote-bg: #333b4a; --table-stripe: rgba(216,222,233,.06); --accent: #88c0d0; --accent-strong: #8fbcbb; --mark-bg: #ebcb8b; --selection-fg: #2e3440; --selection-bg: #88c0d0; --shadow: 0 20px 56px rgba(0,0,0,.28); }"#
+        }
+        Theme::Dracula => {
+            r#":root { color-scheme: dark; --bg: #282a36; --fg: #f8f8f2; --heading: #ffffff; --muted: #b6b6c8; --border: #4a4d62; --border-strong: #62677f; --bg-soft: #343746; --bg-strong: #3d4051; --pre-bg: #1f212b; --code-bg: #3a3d4d; --quote-bg: #313442; --table-stripe: rgba(248,248,242,.06); --accent: #8be9fd; --accent-strong: #ff79c6; --mark-bg: #f1fa8c; --selection-fg: #282a36; --selection-bg: #8be9fd; --shadow: 0 20px 60px rgba(0,0,0,.34); }"#
+        }
+        Theme::GruvboxDark => {
+            r#":root { color-scheme: dark; --bg: #282828; --fg: #ebdbb2; --heading: #fbf1c7; --muted: #bdae93; --border: #504945; --border-strong: #665c54; --bg-soft: #32302f; --bg-strong: #3c3836; --pre-bg: #1d2021; --code-bg: #3c3836; --quote-bg: #32302f; --table-stripe: rgba(235,219,178,.06); --accent: #83a598; --accent-strong: #fabd2f; --mark-bg: #d79921; --selection-fg: #282828; --selection-bg: #fabd2f; --shadow: 0 18px 56px rgba(0,0,0,.3); }"#
+        }
+        Theme::Catppuccin => {
+            r#":root { color-scheme: dark; --bg: #1e1e2e; --fg: #cdd6f4; --heading: #f5e0dc; --muted: #a6adc8; --border: #45475a; --border-strong: #585b70; --bg-soft: #313244; --bg-strong: #383a4f; --pre-bg: #181825; --code-bg: #313244; --quote-bg: #262738; --table-stripe: rgba(205,214,244,.06); --accent: #89b4fa; --accent-strong: #f5c2e7; --mark-bg: #f9e2af; --selection-fg: #1e1e2e; --selection-bg: #89b4fa; --shadow: 0 20px 60px rgba(0,0,0,.34); }"#
+        }
+        Theme::HighContrast => {
+            r#":root { color-scheme: dark; --bg: #000000; --fg: #ffffff; --heading: #ffffff; --muted: #d7d7d7; --border: #9a9a9a; --border-strong: #ffffff; --bg-soft: #111111; --bg-strong: #1f1f1f; --pre-bg: #080808; --code-bg: #1a1a1a; --quote-bg: #101010; --table-stripe: #111111; --accent: #7dd3fc; --accent-strong: #fef08a; --mark-bg: #fef08a; --selection-fg: #000000; --selection-bg: #fef08a; --code-shadow: inset 0 0 0 1px #ffffff; }"#
+        }
+        Theme::Paper => {
+            r#":root { color-scheme: light; --bg: #fbfaf7; --fg: #24211d; --heading: #151310; --muted: #686159; --border: #ded8cc; --border-strong: #bfb6a6; --bg-soft: #f4f1eb; --bg-strong: #ebe6dc; --pre-bg: #f1eee7; --code-bg: #eee9df; --quote-bg: #f6f2ea; --table-stripe: rgba(49,44,38,.04); --accent: #2f6f73; --accent-strong: #8a4b25; --mark-bg: #fde68a; --image-shadow: 0 20px 50px rgba(37,32,26,.13); }"#
+        }
+        Theme::Slate => {
+            r#":root { color-scheme: dark; --bg: #111827; --fg: #d7dde7; --heading: #f8fafc; --muted: #9aa6b6; --border: #334155; --border-strong: #475569; --bg-soft: #1f2937; --bg-strong: #273449; --pre-bg: #0f172a; --code-bg: #1e293b; --quote-bg: #182235; --table-stripe: rgba(148,163,184,.08); --accent: #38bdf8; --accent-strong: #a7f3d0; --mark-bg: #fde68a; --selection-fg: #111827; --selection-bg: #38bdf8; --shadow: 0 22px 60px rgba(0,0,0,.34); }"#
+        }
     }
 }
 
@@ -88,7 +296,8 @@ fn render_markdown_to_html(md: &str, title: &str, with_live_reload: bool, theme:
     let mut body = String::new();
     html::push_html(&mut body, parser);
 
-    let live = if with_live_reload { r#"
+    let live = if with_live_reload {
+        r#"
 <script>
   (function(){
     const es = new EventSource('/events');
@@ -101,10 +310,14 @@ fn render_markdown_to_html(md: &str, title: &str, with_live_reload: bool, theme:
   window.addEventListener('beforeunload', function(){ sessionStorage.setItem('mdv_scroll', window.scrollY); });
   window.addEventListener('load', function(){ const y = sessionStorage.getItem('mdv_scroll'); if(y) window.scrollTo(0, +y); });
 </script>
-"# } else { "" };
+"#
+    } else {
+        ""
+    };
 
     let style = format!("{}{}", BASE_CSS, theme_css(theme));
-    format!(r#"<!doctype html>
+    format!(
+        r#"<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -119,7 +332,12 @@ fn render_markdown_to_html(md: &str, title: &str, with_live_reload: bool, theme:
   {}
 </body>
 </html>
-"#, html_escape::encode_text(title), style, body, live)
+"#,
+        html_escape::encode_text(title),
+        style,
+        body,
+        live
+    )
 }
 
 #[derive(Clone)]
@@ -146,18 +364,21 @@ async fn main() -> Result<()> {
 }
 
 fn read_file(path: &Path) -> Result<String> {
-    let content = fs::read_to_string(path)
-        .with_context(|| format!("Failed to read {}", path.display()))?;
+    let content =
+        fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
     Ok(content)
 }
 
 fn run_once(path: PathBuf, theme: Theme) -> Result<()> {
     let md = read_file(&path)?;
     let title = path.file_name().and_then(|s| s.to_str()).unwrap_or("mdv");
-    let html = render_markdown_to_html(&md, title, /*with_live_reload=*/false, &theme);
+    let html = render_markdown_to_html(&md, title, /*with_live_reload=*/ false, &theme);
 
     let tmp_dir = std::env::temp_dir();
-    let file_name = format!("mdv-{}.html", time::OffsetDateTime::now_utc().unix_timestamp());
+    let file_name = format!(
+        "mdv-{}.html",
+        time::OffsetDateTime::now_utc().unix_timestamp()
+    );
     let out = tmp_dir.join(file_name);
     fs::write(&out, html).with_context(|| format!("Failed to write {}", out.display()))?;
 
@@ -174,7 +395,11 @@ async fn run_watch_mode(path: PathBuf, theme: Theme) -> Result<()> {
     let base_dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
 
     let (tx, _rx) = broadcast::channel::<&'static str>(10);
-    let state = AppState { html: Arc::new(RwLock::new(initial_html)), tx, base_dir };
+    let state = AppState {
+        html: Arc::new(RwLock::new(initial_html)),
+        tx,
+        base_dir,
+    };
 
     let app = Router::new()
         .route("/", get(index))
@@ -237,9 +462,18 @@ async fn run_watch_mode(path: PathBuf, theme: Theme) -> Result<()> {
                         while tries < 8 {
                             sleep(Duration::from_millis(50)).await;
                             match read_attempt() {
-                                Ok(s) => { res = Ok(s); break; }
-                                Err(e2) if e2.kind() == std::io::ErrorKind::NotFound => { tries += 1; continue; }
-                                Err(e2) => { res = Err(e2); break; }
+                                Ok(s) => {
+                                    res = Ok(s);
+                                    break;
+                                }
+                                Err(e2) if e2.kind() == std::io::ErrorKind::NotFound => {
+                                    tries += 1;
+                                    continue;
+                                }
+                                Err(e2) => {
+                                    res = Err(e2);
+                                    break;
+                                }
                             }
                         }
                     }
@@ -248,7 +482,8 @@ async fn run_watch_mode(path: PathBuf, theme: Theme) -> Result<()> {
             };
             match new_md {
                 Ok(new_md) => {
-                    let new_html = render_markdown_to_html(&new_md, &title_string, true, &theme_clone);
+                    let new_html =
+                        render_markdown_to_html(&new_md, &title_string, true, &theme_clone);
                     {
                         let mut locked = html_ref.write().await;
                         *locked = new_html;
@@ -281,7 +516,9 @@ async fn index(State(state): State<AppState>) -> Html<String> {
     Html(html)
 }
 
-async fn events(State(state): State<AppState>) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>> {
+async fn events(
+    State(state): State<AppState>,
+) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>> {
     let rx = state.tx.subscribe();
     let stream = BroadcastStream::new(rx).filter_map(|msg| async move {
         match msg {
@@ -299,7 +536,9 @@ async fn static_file(
     // sanitize: keep only normal components
     let mut clean = PathBuf::new();
     for comp in Path::new(&req_path).components() {
-        if let std::path::Component::Normal(p) = comp { clean.push(p); }
+        if let std::path::Component::Normal(p) = comp {
+            clean.push(p);
+        }
     }
     if clean.as_os_str().is_empty() {
         return (StatusCode::NOT_FOUND, "").into_response();
@@ -323,7 +562,8 @@ async fn static_file(
             let mut resp = bytes.into_response();
             resp.headers_mut().insert(
                 header::CONTENT_TYPE,
-                HeaderValue::from_str(mime.as_ref()).unwrap_or(HeaderValue::from_static("application/octet-stream")),
+                HeaderValue::from_str(mime.as_ref())
+                    .unwrap_or(HeaderValue::from_static("application/octet-stream")),
             );
             resp
         }

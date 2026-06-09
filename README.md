@@ -1,11 +1,12 @@
 # mdv
 
-`mdv` is a tiny markdown viewer with a minimal style.
+`mdv` is a tiny markdown viewer with polished built-in themes.
 
 ## Features
 
 - GFM features enabled
 - Minimal, readable default style
+- Multiple light, dark, and high-contrast themes
 - Watch mode
 
 ## Install
@@ -32,4 +33,10 @@ Select a built-in theme using `-t, --theme` (default: `minimal`):
 - `sepia` — book-like warm palette
 - `solarized-light` — Solarized Light
 - `solarized-dark` — Solarized Dark
-
+- `nord` — cool low-contrast dark palette
+- `dracula` — vivid dark palette
+- `gruvbox-dark` / `gruvbox` — warm terminal-inspired dark palette
+- `catppuccin` — soft dark pastel palette
+- `high-contrast` / `contrast` — maximum contrast dark palette
+- `paper` — neutral document-style light palette
+- `slate` — crisp blue-gray dark palette
