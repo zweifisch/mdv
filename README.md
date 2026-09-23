@@ -5,9 +5,17 @@
 ## Features
 
 - GFM features enabled
+- Mermaid diagrams in fenced `mermaid` code blocks
 - Minimal, readable default style
-- Multiple light, dark, and high-contrast themes
+- Automatic OS light/dark theme plus fixed light, dark, and high-contrast themes
 - Watch mode
+
+Mermaid diagrams are rendered in the browser and require an internet connection to load Mermaid.
+
+```mermaid
+flowchart LR
+  Markdown --> mdv --> Diagram
+```
 
 ## Install
 
@@ -24,19 +32,19 @@
 
 ## Themes
 
-Select a built-in theme using `-t, --theme` (default: `minimal`):
+Select a built-in theme using `-t, --theme` (default: `auto`):
 
+- `auto` / `system` — switches between light and dark styling using the OS/browser color scheme
 - `minimal` — neutral defaults; follows system color scheme
 - `light` — light background, subtle borders, blue links
 - `dark` — dark background (GitHub-like), readable contrast
-- `github` — light GitHub-style palette
+- `github` / `github-light` / `github-dark` — automatic, fixed light, or fixed dark GitHub palette
 - `sepia` — book-like warm palette
-- `solarized-light` — Solarized Light
-- `solarized-dark` — Solarized Dark
+- `solarized` / `solarized-light` / `solarized-dark` — automatic, fixed light, or fixed dark Solarized palette
 - `nord` — cool low-contrast dark palette
 - `dracula` — vivid dark palette
-- `gruvbox-dark` / `gruvbox` — warm terminal-inspired dark palette
-- `catppuccin` — soft dark pastel palette
+- `gruvbox` / `gruvbox-light` / `gruvbox-dark` — automatic, fixed light, or fixed dark Gruvbox palette
+- `catppuccin` / `catppuccin-latte` / `catppuccin-mocha` — automatic, fixed Latte, or fixed Mocha Catppuccin palette
 - `high-contrast` / `contrast` — maximum contrast dark palette
 - `paper` — neutral document-style light palette
 - `slate` — crisp blue-gray dark palette

@@ -31,23 +31,40 @@ use tokio_stream::wrappers::BroadcastStream;
 
 #[derive(ValueEnum, Clone, Debug)]
 enum Theme {
+    #[clap(name = "auto", alias = "system")]
+    Auto,
     Minimal,
     Light,
     Dark,
+    #[clap(name = "solarized")]
+    Solarized,
     #[clap(name = "solarized-light", alias = "sol-light")]
     SolarizedLight,
     #[clap(name = "solarized-dark", alias = "sol-dark")]
     SolarizedDark,
     Sepia,
+    #[clap(name = "github")]
     Github,
+    #[clap(name = "github-light")]
+    GithubLight,
+    #[clap(name = "github-dark")]
+    GithubDark,
     #[clap(name = "nord")]
     Nord,
     #[clap(name = "dracula")]
     Dracula,
-    #[clap(name = "gruvbox-dark", alias = "gruvbox")]
+    #[clap(name = "gruvbox")]
+    Gruvbox,
+    #[clap(name = "gruvbox-light")]
+    GruvboxLight,
+    #[clap(name = "gruvbox-dark")]
     GruvboxDark,
     #[clap(name = "catppuccin")]
     Catppuccin,
+    #[clap(name = "catppuccin-latte")]
+    CatppuccinLatte,
+    #[clap(name = "catppuccin-mocha")]
+    CatppuccinMocha,
     #[clap(name = "high-contrast", alias = "contrast")]
     HighContrast,
     #[clap(name = "paper")]
@@ -64,7 +81,7 @@ struct Cli {
     watch: bool,
 
     /// Theme for built-in styles
-    #[arg(short = 't', long = "theme", value_enum, default_value_t = Theme::Minimal)]
+    #[arg(short = 't', long = "theme", value_enum, default_value_t = Theme::Auto)]
     theme: Theme,
 
     /// Markdown file to view
@@ -214,6 +231,25 @@ img {
   border-radius: 8px;
   box-shadow: var(--image-shadow, none);
 }
+.mermaid {
+  margin: 1.25rem 0;
+  overflow-x: auto;
+  text-align: center;
+}
+.mermaid svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.mermaid-error {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--pre-bg);
+  text-align: left;
+}
 hr {
   height: 1px;
   margin: 2.5rem 0;
@@ -242,12 +278,24 @@ mark {
 
 fn theme_css(theme: &Theme) -> &'static str {
     match theme {
+        Theme::Auto => {
+            r#":root { color-scheme: light dark; --bg: #ffffff; --fg: #20242a; --heading: #111827; --muted: #5f6b7a; --border: #d9dee7; --border-strong: #b7c0cf; --bg-soft: #f6f8fb; --bg-strong: #edf1f7; --pre-bg: #f6f8fb; --code-bg: #eef2f7; --quote-bg: #f6f8fb; --table-stripe: #fafbfc; --accent: #0b57d0; --accent-strong: #063f9e; --image-shadow: 0 16px 42px rgba(31,41,55,.12); }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0d1117; --fg: #c9d1d9; --heading: #f0f6fc; --muted: #8b949e; --border: #30363d; --border-strong: #484f58; --bg-soft: #161b22; --bg-strong: #1f242c; --pre-bg: #161b22; --code-bg: #1f242c; --quote-bg: #161b22; --quote-fg: #b8c1cc; --table-stripe: rgba(110,118,129,.1); --accent: #58a6ff; --accent-strong: #79c0ff; --shadow: 0 18px 56px rgba(0,0,0,.32); --selection-fg: #0d1117; }
+}"#
+        }
         Theme::Minimal => r#":root { color-scheme: light dark; }"#,
         Theme::Light => {
             r#":root { color-scheme: light; --bg: #ffffff; --fg: #20242a; --heading: #111827; --muted: #5f6b7a; --border: #d9dee7; --border-strong: #b7c0cf; --bg-soft: #f6f8fb; --bg-strong: #edf1f7; --pre-bg: #f6f8fb; --code-bg: #eef2f7; --quote-bg: #f6f8fb; --table-stripe: #fafbfc; --accent: #0b57d0; --accent-strong: #063f9e; --image-shadow: 0 16px 42px rgba(31,41,55,.12); }"#
         }
         Theme::Dark => {
             r#":root { color-scheme: dark; --bg: #0d1117; --fg: #c9d1d9; --heading: #f0f6fc; --muted: #8b949e; --border: #30363d; --border-strong: #484f58; --bg-soft: #161b22; --bg-strong: #1f242c; --pre-bg: #161b22; --code-bg: #1f242c; --quote-bg: #161b22; --quote-fg: #b8c1cc; --table-stripe: rgba(110,118,129,.1); --accent: #58a6ff; --accent-strong: #79c0ff; --shadow: 0 18px 56px rgba(0,0,0,.32); --selection-fg: #0d1117; }"#
+        }
+        Theme::Solarized => {
+            r#":root { color-scheme: light dark; --bg: #fdf6e3; --fg: #657b83; --heading: #586e75; --muted: #839496; --border: #d8cfb8; --border-strong: #b8ac92; --bg-soft: #eee8d5; --bg-strong: #e8dfc8; --pre-bg: #eee8d5; --code-bg: #eee8d5; --quote-bg: #f4edda; --table-stripe: rgba(147,161,161,.13); --accent: #268bd2; --accent-strong: #00629d; --selection-fg: #fdf6e3; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #002b36; --fg: #93a1a1; --heading: #eee8d5; --muted: #839496; --border: #174652; --border-strong: #2a6673; --bg-soft: #073642; --bg-strong: #0b4250; --pre-bg: #073642; --code-bg: #073642; --quote-bg: #06323d; --table-stripe: rgba(131,148,150,.1); --accent: #2aa198; --accent-strong: #268bd2; --selection-fg: #002b36; }
+}"#
         }
         Theme::Sepia => {
             r#":root { color-scheme: light; --bg: #f6efdf; --fg: #514131; --heading: #342719; --muted: #7f6a55; --border: #d8c6aa; --border-strong: #bfa787; --bg-soft: #fbf7ee; --bg-strong: #ecdfca; --pre-bg: #eee2cf; --code-bg: #eadcc5; --quote-bg: #f0e5d3; --table-stripe: rgba(145,111,73,.08); --accent: #a45518; --accent-strong: #733910; --mark-bg: #ffe08a; --image-shadow: 0 16px 44px rgba(87,64,41,.16); }"#
@@ -259,7 +307,16 @@ fn theme_css(theme: &Theme) -> &'static str {
             r#":root { color-scheme: dark; --bg: #002b36; --fg: #93a1a1; --heading: #eee8d5; --muted: #839496; --border: #174652; --border-strong: #2a6673; --bg-soft: #073642; --bg-strong: #0b4250; --pre-bg: #073642; --code-bg: #073642; --quote-bg: #06323d; --table-stripe: rgba(131,148,150,.1); --accent: #2aa198; --accent-strong: #268bd2; --selection-fg: #002b36; }"#
         }
         Theme::Github => {
+            r#":root { color-scheme: light dark; --bg: #ffffff; --fg: #24292f; --heading: #1f2328; --muted: #57606a; --border: #d0d7de; --border-strong: #afb8c1; --bg-soft: #f6f8fa; --bg-strong: #eaeef2; --pre-bg: #f6f8fa; --code-bg: rgba(175,184,193,.2); --quote-bg: #f6f8fa; --table-stripe: #f6f8fa; --accent: #0969da; --accent-strong: #0550ae; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0d1117; --fg: #c9d1d9; --heading: #f0f6fc; --muted: #8b949e; --border: #30363d; --border-strong: #484f58; --bg-soft: #161b22; --bg-strong: #21262d; --pre-bg: #161b22; --code-bg: rgba(110,118,129,.4); --quote-bg: #161b22; --quote-fg: #b8c1cc; --table-stripe: rgba(110,118,129,.1); --accent: #58a6ff; --accent-strong: #79c0ff; --shadow: 0 18px 56px rgba(0,0,0,.32); --selection-fg: #0d1117; }
+}"#
+        }
+        Theme::GithubLight => {
             r#":root { color-scheme: light; --bg: #ffffff; --fg: #24292f; --heading: #1f2328; --muted: #57606a; --border: #d0d7de; --border-strong: #afb8c1; --bg-soft: #f6f8fa; --bg-strong: #eaeef2; --pre-bg: #f6f8fa; --code-bg: rgba(175,184,193,.2); --quote-bg: #f6f8fa; --table-stripe: #f6f8fa; --accent: #0969da; --accent-strong: #0550ae; }"#
+        }
+        Theme::GithubDark => {
+            r#":root { color-scheme: dark; --bg: #0d1117; --fg: #c9d1d9; --heading: #f0f6fc; --muted: #8b949e; --border: #30363d; --border-strong: #484f58; --bg-soft: #161b22; --bg-strong: #21262d; --pre-bg: #161b22; --code-bg: rgba(110,118,129,.4); --quote-bg: #161b22; --quote-fg: #b8c1cc; --table-stripe: rgba(110,118,129,.1); --accent: #58a6ff; --accent-strong: #79c0ff; --shadow: 0 18px 56px rgba(0,0,0,.32); --selection-fg: #0d1117; }"#
         }
         Theme::Nord => {
             r#":root { color-scheme: dark; --bg: #2e3440; --fg: #d8dee9; --heading: #eceff4; --muted: #a9b3c1; --border: #4c566a; --border-strong: #66738a; --bg-soft: #3b4252; --bg-strong: #434c5e; --pre-bg: #242933; --code-bg: #3b4252; --quote-bg: #333b4a; --table-stripe: rgba(216,222,233,.06); --accent: #88c0d0; --accent-strong: #8fbcbb; --mark-bg: #ebcb8b; --selection-fg: #2e3440; --selection-bg: #88c0d0; --shadow: 0 20px 56px rgba(0,0,0,.28); }"#
@@ -267,10 +324,28 @@ fn theme_css(theme: &Theme) -> &'static str {
         Theme::Dracula => {
             r#":root { color-scheme: dark; --bg: #282a36; --fg: #f8f8f2; --heading: #ffffff; --muted: #b6b6c8; --border: #4a4d62; --border-strong: #62677f; --bg-soft: #343746; --bg-strong: #3d4051; --pre-bg: #1f212b; --code-bg: #3a3d4d; --quote-bg: #313442; --table-stripe: rgba(248,248,242,.06); --accent: #8be9fd; --accent-strong: #ff79c6; --mark-bg: #f1fa8c; --selection-fg: #282a36; --selection-bg: #8be9fd; --shadow: 0 20px 60px rgba(0,0,0,.34); }"#
         }
+        Theme::Gruvbox => {
+            r#":root { color-scheme: light dark; --bg: #fbf1c7; --fg: #3c3836; --heading: #282828; --muted: #7c6f64; --border: #d5c4a1; --border-strong: #bdae93; --bg-soft: #f2e5bc; --bg-strong: #ebdbb2; --pre-bg: #f2e5bc; --code-bg: #ebdbb2; --quote-bg: #f2e5bc; --table-stripe: rgba(60,56,54,.05); --accent: #076678; --accent-strong: #9d0006; --mark-bg: #fabd2f; --selection-fg: #282828; --selection-bg: #d79921; --image-shadow: 0 18px 48px rgba(60,56,54,.14); }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #282828; --fg: #ebdbb2; --heading: #fbf1c7; --muted: #bdae93; --border: #504945; --border-strong: #665c54; --bg-soft: #32302f; --bg-strong: #3c3836; --pre-bg: #1d2021; --code-bg: #3c3836; --quote-bg: #32302f; --table-stripe: rgba(235,219,178,.06); --accent: #83a598; --accent-strong: #fabd2f; --mark-bg: #d79921; --selection-fg: #282828; --selection-bg: #fabd2f; --shadow: 0 18px 56px rgba(0,0,0,.3); }
+}"#
+        }
+        Theme::GruvboxLight => {
+            r#":root { color-scheme: light; --bg: #fbf1c7; --fg: #3c3836; --heading: #282828; --muted: #7c6f64; --border: #d5c4a1; --border-strong: #bdae93; --bg-soft: #f2e5bc; --bg-strong: #ebdbb2; --pre-bg: #f2e5bc; --code-bg: #ebdbb2; --quote-bg: #f2e5bc; --table-stripe: rgba(60,56,54,.05); --accent: #076678; --accent-strong: #9d0006; --mark-bg: #fabd2f; --selection-fg: #282828; --selection-bg: #d79921; --image-shadow: 0 18px 48px rgba(60,56,54,.14); }"#
+        }
         Theme::GruvboxDark => {
             r#":root { color-scheme: dark; --bg: #282828; --fg: #ebdbb2; --heading: #fbf1c7; --muted: #bdae93; --border: #504945; --border-strong: #665c54; --bg-soft: #32302f; --bg-strong: #3c3836; --pre-bg: #1d2021; --code-bg: #3c3836; --quote-bg: #32302f; --table-stripe: rgba(235,219,178,.06); --accent: #83a598; --accent-strong: #fabd2f; --mark-bg: #d79921; --selection-fg: #282828; --selection-bg: #fabd2f; --shadow: 0 18px 56px rgba(0,0,0,.3); }"#
         }
         Theme::Catppuccin => {
+            r#":root { color-scheme: light dark; --bg: #eff1f5; --fg: #4c4f69; --heading: #3c3f58; --muted: #6c6f85; --border: #bcc0cc; --border-strong: #9ca0b0; --bg-soft: #e6e9ef; --bg-strong: #dce0e8; --pre-bg: #e6e9ef; --code-bg: #dce0e8; --quote-bg: #e6e9ef; --table-stripe: rgba(76,79,105,.05); --accent: #1e66f5; --accent-strong: #8839ef; --mark-bg: #df8e1d; --selection-fg: #eff1f5; --selection-bg: #1e66f5; --image-shadow: 0 18px 48px rgba(76,79,105,.14); }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1e1e2e; --fg: #cdd6f4; --heading: #f5e0dc; --muted: #a6adc8; --border: #45475a; --border-strong: #585b70; --bg-soft: #313244; --bg-strong: #383a4f; --pre-bg: #181825; --code-bg: #313244; --quote-bg: #262738; --table-stripe: rgba(205,214,244,.06); --accent: #89b4fa; --accent-strong: #f5c2e7; --mark-bg: #f9e2af; --selection-fg: #1e1e2e; --selection-bg: #89b4fa; --shadow: 0 20px 60px rgba(0,0,0,.34); }
+}"#
+        }
+        Theme::CatppuccinLatte => {
+            r#":root { color-scheme: light; --bg: #eff1f5; --fg: #4c4f69; --heading: #3c3f58; --muted: #6c6f85; --border: #bcc0cc; --border-strong: #9ca0b0; --bg-soft: #e6e9ef; --bg-strong: #dce0e8; --pre-bg: #e6e9ef; --code-bg: #dce0e8; --quote-bg: #e6e9ef; --table-stripe: rgba(76,79,105,.05); --accent: #1e66f5; --accent-strong: #8839ef; --mark-bg: #df8e1d; --selection-fg: #eff1f5; --selection-bg: #1e66f5; --image-shadow: 0 18px 48px rgba(76,79,105,.14); }"#
+        }
+        Theme::CatppuccinMocha => {
             r#":root { color-scheme: dark; --bg: #1e1e2e; --fg: #cdd6f4; --heading: #f5e0dc; --muted: #a6adc8; --border: #45475a; --border-strong: #585b70; --bg-soft: #313244; --bg-strong: #383a4f; --pre-bg: #181825; --code-bg: #313244; --quote-bg: #262738; --table-stripe: rgba(205,214,244,.06); --accent: #89b4fa; --accent-strong: #f5c2e7; --mark-bg: #f9e2af; --selection-fg: #1e1e2e; --selection-bg: #89b4fa; --shadow: 0 20px 60px rgba(0,0,0,.34); }"#
         }
         Theme::HighContrast => {
@@ -284,6 +359,93 @@ fn theme_css(theme: &Theme) -> &'static str {
         }
     }
 }
+
+fn mermaid_theme(theme: &Theme) -> &'static str {
+    match theme {
+        Theme::Auto
+        | Theme::Minimal
+        | Theme::Solarized
+        | Theme::Github
+        | Theme::Gruvbox
+        | Theme::Catppuccin => "auto",
+        Theme::Dark
+        | Theme::SolarizedDark
+        | Theme::Nord
+        | Theme::Dracula
+        | Theme::GithubDark
+        | Theme::GruvboxDark
+        | Theme::CatppuccinMocha
+        | Theme::HighContrast
+        | Theme::Slate => "dark",
+        Theme::Light
+        | Theme::SolarizedLight
+        | Theme::Sepia
+        | Theme::GithubLight
+        | Theme::GruvboxLight
+        | Theme::CatppuccinLatte
+        | Theme::Paper => "default",
+    }
+}
+
+const MERMAID_SCRIPT: &str = r#"<script type="module">
+  const blocks = document.querySelectorAll('pre > code.language-mermaid');
+  const diagrams = [];
+  for (const code of blocks) {
+    const diagram = document.createElement('div');
+    diagram.className = 'mermaid';
+    diagram.textContent = code.textContent;
+    code.parentElement.replaceWith(diagram);
+    diagrams.push({ element: diagram, source: code.textContent });
+  }
+
+  if (diagrams.length > 0) {
+    const showErrors = (error) => {
+      console.error('Unable to render Mermaid diagram', error);
+      for (const { element, source } of diagrams) {
+        if (!element.hasAttribute('data-processed')) {
+          element.classList.add('mermaid-error');
+          element.setAttribute('role', 'alert');
+          element.textContent = `Unable to render Mermaid diagram:\n${source}`;
+        }
+      }
+    };
+
+    try {
+      const { default: mermaid } = await import(
+        'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs'
+      );
+      const configuredTheme = document.documentElement.dataset.mermaidTheme;
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+      const renderDiagrams = async () => {
+        for (const { element, source } of diagrams) {
+          element.classList.remove('mermaid-error');
+          element.removeAttribute('data-processed');
+          element.removeAttribute('role');
+          element.textContent = source;
+        }
+
+        const theme = configuredTheme === 'auto'
+          ? (prefersDark.matches ? 'dark' : 'default')
+          : configuredTheme;
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme });
+        await mermaid.run({
+          nodes: diagrams.map(({ element }) => element),
+          suppressErrors: true,
+        });
+      };
+
+      await renderDiagrams();
+      if (configuredTheme === 'auto') {
+        prefersDark.addEventListener('change', () => {
+          void renderDiagrams().catch(showErrors);
+        });
+      }
+    } catch (error) {
+      showErrors(error);
+    }
+  }
+</script>"#;
 
 fn render_markdown_to_html(md: &str, title: &str, with_live_reload: bool, theme: &Theme) -> String {
     let mut opts = Options::empty();
@@ -318,7 +480,7 @@ fn render_markdown_to_html(md: &str, title: &str, with_live_reload: bool, theme:
     let style = format!("{}{}", BASE_CSS, theme_css(theme));
     format!(
         r#"<!doctype html>
-<html lang="en">
+<html lang="en" data-mermaid-theme="{}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -330,12 +492,15 @@ fn render_markdown_to_html(md: &str, title: &str, with_live_reload: bool, theme:
   {}
   </main>
   {}
+  {}
 </body>
 </html>
 "#,
+        mermaid_theme(theme),
         html_escape::encode_text(title),
         style,
         body,
+        MERMAID_SCRIPT,
         live
     )
 }
@@ -579,6 +744,55 @@ mod html_escape {
             .replace('>', "&gt;")
             .replace('"', "&quot;")
             .replace('\'', "&#39;")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_mermaid_fences_for_client_side_conversion() {
+        let rendered = render_markdown_to_html(
+            "```mermaid\ngraph TD\n  A --> B\n```",
+            "diagram.md",
+            false,
+            &Theme::Auto,
+        );
+
+        assert!(rendered.contains("<code class=\"language-mermaid\">graph TD"));
+        assert!(rendered.contains("code.language-mermaid"));
+        assert!(rendered.contains("data-mermaid-theme=\"auto\""));
+        assert!(rendered.contains("mermaid@11/dist/mermaid.esm.min.mjs"));
+        assert!(rendered.contains("prefersDark.addEventListener('change'"));
+        assert!(rendered.contains("element.textContent = source"));
+    }
+
+    #[test]
+    fn selects_a_mermaid_theme_that_matches_the_page_theme() {
+        assert_eq!(mermaid_theme(&Theme::Light), "default");
+        assert_eq!(mermaid_theme(&Theme::Dark), "dark");
+        assert_eq!(mermaid_theme(&Theme::Auto), "auto");
+        assert_eq!(mermaid_theme(&Theme::Solarized), "auto");
+        assert_eq!(mermaid_theme(&Theme::Gruvbox), "auto");
+        assert_eq!(mermaid_theme(&Theme::GruvboxLight), "default");
+        assert_eq!(mermaid_theme(&Theme::Github), "auto");
+        assert_eq!(mermaid_theme(&Theme::GithubDark), "dark");
+        assert_eq!(mermaid_theme(&Theme::Catppuccin), "auto");
+        assert_eq!(mermaid_theme(&Theme::CatppuccinLatte), "default");
+    }
+
+    #[test]
+    fn paired_themes_follow_the_system_color_scheme() {
+        for theme in [
+            Theme::Auto,
+            Theme::Solarized,
+            Theme::Github,
+            Theme::Gruvbox,
+            Theme::Catppuccin,
+        ] {
+            assert!(theme_css(&theme).contains("@media (prefers-color-scheme: dark)"));
+        }
     }
 }
 
